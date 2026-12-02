@@ -19,7 +19,9 @@ export default function getAvailableSlots(date) {
     typeof date !== "string" ||
     !/^\d{4}-\d{2}-\d{2}$/.test(date)
   ) {
-    throw new Error("Date must use YYYY-MM-DD format.");
+    const error = new Error("Date must use YYYY-MM-DD format.");
+    error.status = 400;
+    throw error;
   }
 
   const day = DateTime.fromISO(date, {
@@ -28,7 +30,9 @@ export default function getAvailableSlots(date) {
   });
 
   if (!day.isValid) {
-    throw new Error("Please provide a valid calendar date.");
+    const error = new Error("Please provide a valid calendar date.");
+    error.status = 400;
+    throw error;
   }
 
   if (day.weekday > 5) {

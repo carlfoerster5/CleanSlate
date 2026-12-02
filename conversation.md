@@ -1153,3 +1153,267 @@ add this conversation to conversation.md
 **Assistant — progress update:**
 
 I’ll add this discussion to `conversation.md`, preserving any existing content.
+
+---
+
+## Availability API route walkthrough — December 1, 2026
+
+**User:**
+
+based on the conversation.md what should i work on next
+
+**Assistant — progress update:**
+
+I’m using the Superpowers skill guidance to review `conversation.md` and identify the most useful next step.
+
+**Assistant:**
+
+Next, work on **connecting `availability.js` to an API route** in [backend/src/app.js](/home/carlf/CleanSlate/backend/src/app.js).
+
+The conversation ends with the logic for finding available times. The next step is letting a browser request those times through a URL such as:
+
+```text
+GET /api/availability?date=2026-12-07
+```
+
+You’ll learn how to:
+
+1. Import `getAvailableSlots` from `availability.js`.
+2. Read the date from `req.query.date`.
+3. Call the function and return the slots as JSON.
+4. Return a `400 Bad Request` response for an invalid date.
+
+Once that works, move on to the booking endpoint that saves an appointment and checks availability again before accepting it.
+
+**User:**
+
+walk me through it
+
+**Assistant — progress update:**
+
+I’ll check your current files, then walk you through the code to enter and explain how each part connects.
+
+**Assistant:**
+
+We’ll connect your existing availability function to **`GET /api/availability`**. You’ll enter the code yourself, as in the earlier walkthroughs.
+
+The request will follow this path:
+
+```text
+Browser → app.js route → getAvailableSlots(date) → JSON response
+```
+
+**1. Import your availability function**
+
+At the top of [backend/src/app.js](/home/carlf/CleanSlate/backend/src/app.js), add:
+
+```js
+import getAvailableSlots from "./services/availability.js";
+```
+
+This brings the function you wrote into `app.js`.
+
+Because `availability.js` uses `export default`, you import it without curly braces.
+
+**2. Mark invalid dates as client errors**
+
+Your availability function already rejects invalid dates. However, it currently throws ordinary errors, so your error handler would return `500`, meaning something failed on the server.
+
+An invalid date should receive **`400 Bad Request`**, meaning the client needs to correct its request.
+
+In [backend/src/services/availability.js](/home/carlf/CleanSlate/backend/src/services/availability.js), replace:
+
+```js
+throw new Error("Date must use YYYY-MM-DD format.");
+```
+
+with:
+
+```js
+const error = new Error("Date must use YYYY-MM-DD format.");
+error.status = 400;
+throw error;
+```
+
+Also replace:
+
+```js
+throw new Error("Please provide a valid calendar date.");
+```
+
+with:
+
+```js
+const error = new Error("Please provide a valid calendar date.");
+error.status = 400;
+throw error;
+```
+
+Each block now creates an error, attaches a status number, and throws it. That gives the route a way to recognize these expected validation failures.
+
+**3. Add the availability route**
+
+Back in `app.js`, add this **after your root route and before `app.use(errorHandler)`**:
+
+```js
+app.get("/api/availability", (req, res, next) => {
+    const date = req.query.date;
+
+    try {
+        const slots = getAvailableSlots(date);
+
+        res.json({
+            date,
+            timeZone: "America/Chicago",
+            slots
+        });
+    } catch (error) {
+        if (error.status === 400) {
+            return res.status(400).json({
+                message: error.message
+            });
+        }
+
+        next(error);
+    }
+});
+```
+
+Let’s unpack it.
+
+**`req.query.date` reads the requested date.**
+
+For this URL:
+
+```text
+/api/availability?date=2026-12-07
+```
+
+The path is `/api/availability`. Everything after `?` is the **query string**. Express makes its values available through `req.query`, so:
+
+```js
+const date = req.query.date;
+```
+
+gives you `"2026-12-07"`.
+
+**`getAvailableSlots(date)` runs your business logic.**
+
+```js
+const slots = getAvailableSlots(date);
+```
+
+Your function checks the date, generates possible starts, queries the database for overlaps, and returns the remaining slots.
+
+**`res.json()` sends the result to the client.**
+
+```js
+res.json({
+    date,
+    timeZone: "America/Chicago",
+    slots
+});
+```
+
+Writing `date` is shorthand for `date: date`. The same applies to `slots`.
+
+The response includes the requested date, the business’s time zone, and the array of available times. Successful responses use status `200` by default.
+
+**`try` and `catch` handle failures.**
+
+If something inside `try` throws an error, execution jumps to `catch`.
+
+For our marked validation errors:
+
+```js
+return res.status(400).json({
+    message: error.message
+});
+```
+
+sends an explanation and exits the route handler. The `return` prevents execution from continuing to `next(error)` after sending that response.
+
+Other failures—for example, a database problem—go through:
+
+```js
+next(error);
+```
+
+That forwards the error to your existing error middleware, which logs it and returns `500`.
+
+**4. Check the order in `app.js`**
+
+Your file should now contain these parts in this order:
+
+1. Imports.
+2. `const app = express();`
+3. `app.use(express.json());`
+4. Your root route.
+5. Your availability route.
+6. `app.use(errorHandler);`
+7. `export default app;`
+
+The error handler stays after the routes so it can receive their errors.
+
+**5. Try it in your browser**
+
+From the `backend` folder, run:
+
+```bash
+npm run dev
+```
+
+Then visit:
+
+```text
+http://localhost:3000/api/availability?date=2026-12-07
+```
+
+That is a Monday. If there are no bookings, expect seven slots labeled from `"8:00 AM"` through `"2:00 PM"`.
+
+Also try:
+
+| Request | Expected result |
+|---|---|
+| `/api/availability?date=2026-12-06` | Empty slots array: Sunday |
+| `/api/availability?date=2026-02-30` | `400`: invalid calendar date |
+| `/api/availability?date=hello` | `400`: incorrect format |
+| `/api/availability` | `400`: missing date |
+
+An empty slots array is a successful response: the request was valid, but no appointment times are available.
+
+**User:**
+
+```json
+{"date":"2026-12-07","timeZone":"America/Chicago","slots":[{"startsAt":1796652000000,"endsAt":1796666400000,"label":"8:00 AM"},{"startsAt":1796655600000,"endsAt":1796670000000,"label":"9:00 AM"},{"startsAt":1796659200000,"endsAt":1796673600000,"label":"10:00 AM"},{"startsAt":1796662800000,"endsAt":1796677200000,"label":"11:00 AM"},{"startsAt":1796666400000,"endsAt":1796680800000,"label":"12:00 PM"},{"startsAt":1796670000000,"endsAt":1796684400000,"label":"1:00 PM"},{"startsAt":1796673600000,"endsAt":1796688000000,"label":"2:00 PM"}]}
+```
+
+**Assistant:**
+
+That’s the expected response! Your availability route returns all **seven hourly starts, from 8 a.m. through 2 p.m. Central**.
+
+Each slot contains:
+
+- **`startsAt`**: its start time in milliseconds since January 1, 1970 UTC.
+- **`endsAt`**: its end time, four hours later.
+- **`label`**: the readable Central Time start.
+
+These are alternative choices. Once someone books one, overlapping choices should disappear.
+
+Next, try these URLs to check validation:
+
+```text
+http://localhost:3000/api/availability?date=hello
+http://localhost:3000/api/availability?date=2026-02-30
+http://localhost:3000/api/availability
+```
+
+Each should return an explanatory error message with HTTP status **400**, visible in your browser’s Network tab.
+
+**User:**
+
+put this conversation in conversation.md
+
+**Assistant — progress update:**
+
+I’ll append this conversation to `conversation.md`, preserving the existing transcript.
