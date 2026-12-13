@@ -1417,3 +1417,466 @@ put this conversation in conversation.md
 **Assistant — progress update:**
 
 I’ll append this conversation to `conversation.md`, preserving the existing transcript.
+
+
+---
+
+## Appointment booking service and API walkthrough — December 12–13, 2026
+
+**User:**
+
+based on the conversation.md file what should I work on next
+
+**Assistant — progress update:**
+
+I’ll read `conversation.md` and use it to identify the most useful next step.
+
+**Assistant:**
+
+Next, work on **saving an appointment through `POST /api/appointments`**.
+
+Your conversation ends after successfully returning available times, and your current code has that route in place. The next step is letting a client book one of those times.
+
+Start with a new file, `backend/src/services/appointments.js`, to handle:
+
+1. Validating the selected time, address, job description, and at least one contact method.
+2. Checking availability again before saving, to prevent overlapping bookings.
+3. Inserting the four-hour appointment into SQLite.
+4. Returning the saved appointment.
+
+Then connect that function to a `POST /api/appointments` route in [app.js](/home/carlf/CleanSlate/backend/src/app.js).
+
+This continues your learning sequence: **find available times → save a booking → build the frontend form**.
+
+**User:**
+
+walk me through it
+
+**Assistant — progress update:**
+
+I’ll check your database and error handler, then walk through the booking service and route with code for you to enter.
+
+**Assistant:**
+
+We’ll build this in two parts:
+
+1. **`appointments.js`** checks and saves a booking.
+2. **`app.js`** exposes that function through a URL.
+
+You’ll enter the code yourself, as in the previous walkthroughs.
+
+The request will follow this path:
+
+```text
+Client sends booking
+  → Express route reads the JSON
+  → Booking service validates it
+  → Database transaction checks availability and saves it
+  → Route returns confirmation
+```
+
+### 1. Create the booking service
+
+Create `backend/src/services/appointments.js`, alongside `availability.js`.
+
+Start with these imports:
+
+```js
+import db from "../config/db.js";
+import getAvailableSlots from "./availability.js";
+```
+
+The service needs your database connection and the function that already enforces your scheduling rules.
+
+Next, prepare the SQL statement:
+
+```js
+const insertAppointment = db.prepare(`
+  INSERT INTO appointments (
+    starts_at,
+    ends_at,
+    address,
+    job_description,
+    email,
+    phone
+  )
+  VALUES (?, ?, ?, ?, ?, ?)
+`);
+```
+
+**`INSERT INTO` adds a row to a table.** The column names match your existing database.
+
+Each `?` is a placeholder. When we execute the statement, we supply values separately. This keeps client input from being treated as SQL code.
+
+### 2. Add two small helpers
+
+Below the prepared statement, add:
+
+```js
+function createError(message, status) {
+  const error = new Error(message);
+  error.status = status;
+  return error;
+}
+
+function readText(value, fieldName) {
+  if (value === undefined || value === null) {
+    return "";
+  }
+
+  if (typeof value !== "string") {
+    throw createError(`${fieldName} must be text.`, 400);
+  }
+
+  return value.trim();
+}
+```
+
+`createError()` attaches an HTTP status to an error, following the pattern you used in `availability.js`.
+
+`readText()` handles text fields consistently:
+
+- Missing values become an empty string.
+- Numbers, arrays, and objects are rejected.
+- Surrounding spaces are removed.
+
+For example, `"  123 Main Street  "` becomes `"123 Main Street"`.
+
+### 3. Validate the booking details
+
+Now begin the exported function:
+
+```js
+export default function createAppointment(input) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input)
+  ) {
+    throw createError("Please provide a booking object.", 400);
+  }
+
+  const { date, startsAt } = input;
+
+  const address = readText(input.address, "Address");
+  const jobDescription = readText(
+    input.jobDescription,
+    "Job description"
+  );
+  const email = readText(input.email, "Email");
+  const phone = readText(input.phone, "Phone");
+
+  if (!Number.isSafeInteger(startsAt)) {
+    throw createError(
+      "Please provide a start time in milliseconds.",
+      400
+    );
+  }
+
+  if (!address) {
+    throw createError("Address is required.", 400);
+  }
+
+  if (!jobDescription) {
+    throw createError("Job description is required.", 400);
+  }
+
+  if (!email && !phone) {
+    throw createError(
+      "Please provide an email address or phone number.",
+      400
+    );
+  }
+
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    throw createError("Please provide a valid email address.", 400);
+  }
+
+  if (phone) {
+    const digits = phone.replace(/\D/g, "");
+
+    if (
+      !/^\+?[\d\s().-]+$/.test(phone) ||
+      digits.length < 7 ||
+      digits.length > 15
+    ) {
+      throw createError("Please provide a valid phone number.", 400);
+    }
+  }
+```
+
+**Leave the function open**—we’ll finish it in the next step.
+
+The first check requires an object, because the request should contain named properties such as `address` and `startsAt`.
+
+This line:
+
+```js
+const { date, startsAt } = input;
+```
+
+uses **destructuring** to read two properties. It is equivalent to:
+
+```js
+const date = input.date;
+const startsAt = input.startsAt;
+```
+
+`Number.isSafeInteger()` requires `startsAt` to be a whole number that JavaScript can represent precisely. Your availability API already returns timestamps in this format.
+
+The contact checks enforce your requirement: **email, phone, or both**. The format checks catch basic mistakes; they don’t verify that an address or number belongs to the client.
+
+### 4. Check availability and save atomically
+
+Continue inside the same function:
+
+```js
+  db.exec("BEGIN IMMEDIATE");
+
+  try {
+    const slots = getAvailableSlots(date);
+
+    const selectedSlot = slots.find(
+      (slot) => slot.startsAt === startsAt
+    );
+
+    if (!selectedSlot) {
+      throw createError(
+        "That appointment time is unavailable. Please choose another.",
+        409
+      );
+    }
+
+    const result = insertAppointment.run(
+      selectedSlot.startsAt,
+      selectedSlot.endsAt,
+      address,
+      jobDescription,
+      email || null,
+      phone || null
+    );
+
+    db.exec("COMMIT");
+
+    return {
+      id: Number(result.lastInsertRowid),
+      date,
+      timeZone: "America/Chicago",
+      startsAt: selectedSlot.startsAt,
+      endsAt: selectedSlot.endsAt,
+      address,
+      jobDescription,
+      email: email || null,
+      phone: phone || null
+    };
+  } catch (error) {
+    db.exec("ROLLBACK");
+    throw error;
+  }
+}
+```
+
+This finishes `createAppointment()`.
+
+The most important part is the **transaction**:
+
+```js
+db.exec("BEGIN IMMEDIATE");
+```
+
+A transaction groups database operations into one unit. `BEGIN IMMEDIATE` obtains SQLite’s write reservation **before** checking availability, preventing another database connection from writing a conflicting booking between the check and insert.
+
+Inside that transaction:
+
+```js
+const slots = getAvailableSlots(date);
+```
+
+recalculates availability using your existing rules. It also validates the date.
+
+Then:
+
+```js
+const selectedSlot = slots.find(
+  (slot) => slot.startsAt === startsAt
+);
+```
+
+looks for the submitted timestamp among the available choices.
+
+This means the backend accepts only a valid available start. **The backend also takes the ending time from its own calculation**, so the client cannot shorten the appointment.
+
+If the time is unavailable, we throw an error with status **409 Conflict**.
+
+If it is available, `.run()` inserts the row. Its arguments fill the SQL placeholders in order. `email || null` stores SQL `NULL` when an optional email is absent; the phone works the same way.
+
+Finally:
+
+- **`COMMIT`** saves the transaction.
+- **`ROLLBACK`** undoes it if an error occurs.
+- **`throw error`** passes that failure back to the route.
+- **`lastInsertRowid`** contains the new appointment’s ID.
+
+Keep this transaction synchronous: adding an `await` inside it would require revisiting how the shared database connection is used.
+
+### 5. Connect the service to Express
+
+At the top of [backend/src/app.js](/home/carlf/CleanSlate/backend/src/app.js), add:
+
+```js
+import createAppointment from "./services/appointments.js";
+```
+
+Then add this route **after your availability route and before `app.use(errorHandler)`**:
+
+```js
+app.post("/api/appointments", (req, res, next) => {
+  try {
+    const appointment = createAppointment(req.body);
+
+    res.status(201).json({
+      message: "Appointment booked successfully.",
+      appointment
+    });
+  } catch (error) {
+    if (error.status === 400 || error.status === 409) {
+      return res.status(error.status).json({
+        message: error.message
+      });
+    }
+
+    next(error);
+  }
+});
+```
+
+Here’s how it connects:
+
+- **`app.post()`** handles requests to create an appointment.
+- **`req.body`** contains the JSON parsed by your existing `express.json()` middleware.
+- **`createAppointment()`** validates and saves the booking.
+- **`201 Created`** means a new appointment was saved.
+- **`400 Bad Request`** means the submitted details need correcting.
+- **`409 Conflict`** means the chosen time is unavailable.
+- Unexpected failures go to your existing error handler.
+
+### 6. Check the complete flow
+
+Start your backend from the `backend` folder:
+
+```bash
+npm run dev
+```
+
+Visit:
+
+```text
+http://localhost:3000/api/availability?date=2026-12-14
+```
+
+That date is a Monday. If you’re following this later, use a future weekday.
+
+To submit a booking, open the browser’s developer console **on that localhost page** and run:
+
+```js
+const date = "2026-12-14";
+
+const availabilityResponse = await fetch(
+  `/api/availability?date=${date}`
+);
+
+const availability = await availabilityResponse.json();
+
+console.log(availability);
+```
+
+Confirm that `slots` contains at least one time. Then run:
+
+```js
+const booking = {
+  date,
+  startsAt: availability.slots[0].startsAt,
+  address: "123 Main Street",
+  jobDescription: "Clean the kitchen",
+  email: "client@example.com"
+};
+
+const bookingResponse = await fetch("/api/appointments", {
+  method: "POST",
+  headers: {
+    "Content-Type": "application/json"
+  },
+  body: JSON.stringify(booking)
+});
+
+console.log(
+  bookingResponse.status,
+  await bookingResponse.json()
+);
+```
+
+**This creates a test appointment in your local database.** Expect status `201` and the saved appointment.
+
+`JSON.stringify()` converts the JavaScript object into JSON text. The `Content-Type` header tells Express how to interpret that text.
+
+Check these cases afterward:
+
+| Check | Expected result |
+|---|---|
+| Submit the same booking again | `409`: time unavailable |
+| Request availability again | Overlapping starts disappear |
+| Submit without email and phone | `400`: contact information required |
+| Submit with an empty address | `400`: address required |
+| Restart the server and request availability | The saved booking still blocks its time |
+
+Once these work, your backend can both **show available appointments and safely save a booking**.
+
+**User:**
+
+```text
+:3000/favicon.ico:1  Failed to load resource: the server responded with a status of 404 (Not Found)
+[NEW] Explain Console errors by using Copilot in Edge: click  to explain an error Learn moreDon’t show again
+16Warning: Don’t paste code into the DevTools Console that you don’t understand or haven’t reviewed yourself. This could allow attackers to steal your identity or take control of your computer. Type "allow pasting" below and press Enter to allow pasting.
+```
+
+**Assistant:**
+
+Those messages don’t indicate a booking error:
+
+- **`favicon.ico` returned 404:** Edge requested a small icon for the browser tab. Your backend doesn’t serve one yet, so you can ignore this.
+- **Copilot message:** This is Edge offering to explain console errors.
+- **“Don’t paste code…”:** This is Edge’s security warning about pasting JavaScript into the console.
+
+The code from our walkthrough requests available times from your local backend, then submits a test booking. Review it before running it. If you understand it and want to continue, type **`allow pasting`** manually in the console and press Enter, then run the first block that retrieves availability.
+
+These messages alone don’t tell us whether an appointment was saved. The booking request should print **`201`** and the appointment details when it succeeds.
+
+**User:**
+
+when I ran the first chunk the first time there were 7 slots available and after I ran the second chunk then the first chunk again there are 3 slots available
+
+**Assistant:**
+
+That’s the expected result—**your booking saved successfully, and overlapping times were removed.**
+
+The second chunk booked the first available slot, **8 a.m.–noon**. That blocks these starts:
+
+- **8 a.m., 9 a.m., 10 a.m., and 11 a.m.**
+
+These three remain:
+
+- **Noon–4 p.m.**
+- **1–5 p.m.**
+- **2–6 p.m.**
+
+Noon is allowed because it starts exactly when the booked appointment ends.
+
+Next, run the **second chunk again without rebuilding `booking`**. It will request the same 8 a.m. appointment and should return **`409`**, confirming your backend rejects duplicate bookings.
+
+**User:**
+
+add this conversation to conversation.md
+
+**Assistant — progress update:**
+
+I’ll append this conversation to `conversation.md`, preserving the existing transcript.
