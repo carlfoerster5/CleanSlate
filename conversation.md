@@ -1880,3 +1880,298 @@ add this conversation to conversation.md
 **Assistant — progress update:**
 
 I’ll append this conversation to `conversation.md`, preserving the existing transcript.
+
+---
+
+## Frontend setup walkthrough — December 13, 2026
+
+**User:**
+
+based on coversation.md what should i work on next
+
+**Assistant — progress update:**
+
+I’ll read `coversation.md` and the project context to identify the next useful step.
+
+**Assistant:**
+
+Next, work on **getting the React frontend running**, starting with [frontend/index.html](/home/carlf/CleanSlate/frontend/index.html).
+
+Your [conversation.md](/home/carlf/CleanSlate/conversation.md) ends after testing a booking: availability dropped from seven slots to three. Your backend now has both availability and booking routes, while the frontend files are still empty.
+
+Follow this order:
+
+1. **`index.html`** — provides the HTML page and the element where React appears.
+2. **`vite.config.js`** — configures React support and forwards `/api` requests to your backend.
+3. **`src/main.jsx`** — connects React to the HTML page.
+4. **`src/App.jsx`** — displays your first component.
+
+Then build the booking form and connect it to your API.
+
+Before moving on, finish the transcript’s last check: submit the same booking again and confirm it returns **409 Conflict**.
+
+**User:**
+
+walk me through it
+
+**Assistant — progress update:**
+
+I’ll walk through the frontend setup one file at a time, with code for you to enter and explanations of how the files connect. I’ll check the project notes first so this follows your learning plan.
+
+**Assistant:**
+
+We’ll get a basic React page running first. **You’ll enter the code yourself**, following the same approach as your backend walkthrough.
+
+These four files connect like this:
+
+```text
+index.html → main.jsx → App.jsx
+                ↑
+       Vite processes the React code
+```
+
+**1. Start with `frontend/index.html`**
+
+This is the HTML page the browser loads. Put this in [frontend/index.html](/home/carlf/CleanSlate/frontend/index.html):
+
+```html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CleanSlate Appointments</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.jsx"></script>
+  </body>
+</html>
+```
+
+Here’s what each part does:
+
+- **`<!doctype html>`** tells the browser to use modern HTML.
+- **`<html lang="en">`** identifies the page’s language as English.
+- **`<head>`** contains information about the page.
+- **`charset="UTF-8"`** sets the text encoding so characters display correctly.
+- **`name="viewport"`** tells mobile browsers to size the page to the device’s width.
+- **`<title>`** sets the browser tab’s title.
+- **`<body>`** contains the page’s visible content.
+
+These last two lines connect HTML to React:
+
+```html
+<div id="root"></div>
+<script type="module" src="/src/main.jsx"></script>
+```
+
+The empty `div` is the place where React will display your application. Its `id` lets JavaScript find it.
+
+The `script` loads `main.jsx`. `type="module"` allows that code to use `import` and `export`. Vite will process the JSX before serving it to the browser.
+
+**2. Configure Vite**
+
+Put this in [frontend/vite.config.js](/home/carlf/CleanSlate/frontend/vite.config.js):
+
+```js
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  server: {
+    proxy: {
+      "/api": "http://localhost:3000"
+    }
+  }
+});
+```
+
+Vite runs your frontend development server.
+
+```js
+import { defineConfig } from "vite";
+```
+
+The braces import a **named export** called `defineConfig`. This helper describes Vite’s configuration.
+
+```js
+import react from "@vitejs/plugin-react";
+```
+
+This imports the React plugin you declared in `package.json`.
+
+```js
+plugins: [react()]
+```
+
+The brackets create an array of plugins. Calling `react()` enables React support, including updating components as you edit them.
+
+The proxy connects your frontend development server to your backend:
+
+```js
+proxy: {
+  "/api": "http://localhost:3000"
+}
+```
+
+Later, your frontend can request:
+
+```js
+fetch("/api/availability?date=2026-12-14")
+```
+
+Vite will forward that request to:
+
+```text
+http://localhost:3000/api/availability?date=2026-12-14
+```
+
+Your backend must be running for those requests to succeed. This proxy is a development setting; deployment routing comes later.
+
+**3. Connect React to the HTML**
+
+Put this in [frontend/src/main.jsx](/home/carlf/CleanSlate/frontend/src/main.jsx):
+
+```jsx
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App.jsx";
+
+const rootElement = document.getElementById("root");
+
+createRoot(rootElement).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+```
+
+The imports bring in:
+
+- **`StrictMode`** — enables extra development checks that help reveal mistakes.
+- **`createRoot`** — connects React to a browser element.
+- **`App`** — your main application component.
+
+This finds the `div` you created in `index.html`:
+
+```js
+const rootElement = document.getElementById("root");
+```
+
+Then:
+
+```jsx
+createRoot(rootElement).render(
+  <StrictMode>
+    <App />
+  </StrictMode>
+);
+```
+
+creates a React root and tells it to display `App` inside that element.
+
+The HTML-like syntax is **JSX**. It lets you describe a component’s interface inside JavaScript.
+
+**4. Create your first component**
+
+Put this in [frontend/src/App.jsx](/home/carlf/CleanSlate/frontend/src/App.jsx):
+
+```jsx
+export default function App() {
+  return (
+    <main>
+      <h1>CleanSlate Appointments</h1>
+      <p>Schedule a four-hour appointment for your cleaning job.</p>
+      <p>
+        Appointments can start Monday through Friday,
+        from 8 a.m. through 2 p.m. Central Time.
+      </p>
+    </main>
+  );
+}
+```
+
+**A React component is a function that returns interface content.**
+
+- **`export default`** makes the component available to `main.jsx`.
+- **`App`** starts with a capital letter because React component names must be capitalized.
+- **`return (...)`** returns the JSX to display.
+- **`<main>`** identifies the page’s main content and wraps the other elements.
+- **`<h1>`** is the main heading.
+- **`<p>`** creates a paragraph.
+
+When `main.jsx` renders `<App />`, React calls this function and displays its content.
+
+**5. Run the frontend**
+
+In a terminal, enter:
+
+```bash
+cd /home/carlf/CleanSlate/frontend
+npm install
+npm run dev
+```
+
+Open the local URL Vite prints, usually:
+
+```text
+http://localhost:5173
+```
+
+You should see the heading and two paragraphs. Try changing the heading in `App.jsx` and saving—the browser should update automatically.
+
+Once that works, the next file is **`src/pages/Home.jsx`**, where we’ll build the appointment page before adding the form.
+
+**User:**
+
+what is the difference between index.html and the function in app.jsx
+
+**Assistant:**
+
+**`index.html` is the page the browser loads. `App()` defines the content React displays inside that page.**
+
+Your `index.html` provides the basic document: the browser tab title, page settings, and this empty container:
+
+```html
+<div id="root"></div>
+```
+
+Your `App()` function returns JSX describing the interface:
+
+```jsx
+function App() {
+  return (
+    <main>
+      <h1>CleanSlate Appointments</h1>
+      <p>Schedule your appointment here.</p>
+    </main>
+  );
+}
+```
+
+**`main.jsx` connects them.** It finds the `root` container and tells React to display `<App />` there.
+
+The resulting page looks roughly like this in the browser:
+
+```html
+<body>
+  <div id="root">
+    <main>
+      <h1>CleanSlate Appointments</h1>
+      <p>Schedule your appointment here.</p>
+    </main>
+  </div>
+</body>
+```
+
+You could write that content directly in `index.html`. Using React lets the interface change as clients interact—for example, displaying available times after they select a date. React updates the relevant content without loading a whole new HTML page.
+
+**User:**
+
+save this conversation to conversation.md
+
+**Assistant — progress update:**
+
+I’ll append this conversation to `conversation.md`, preserving the existing transcript.
