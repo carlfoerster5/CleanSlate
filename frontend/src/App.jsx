@@ -1,12 +1,5 @@
+import Home from "./pages/Home.jsx";
+
 export default function App() {
-  return (
-    <main>
-      <h1>CleanSlate Appointments</h1>
-      <p>Schedule a four-hour appointment for your cleaning job.</p>
-      <p>
-        Appointments can start Monday through Friday,
-        from 8 a.m. through 2 p.m. Central Time.
-      </p>
-    </main>
-  );
+  return <Home />
 }

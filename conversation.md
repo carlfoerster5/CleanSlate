@@ -2175,3 +2175,93 @@ save this conversation to conversation.md
 **Assistant — progress update:**
 
 I’ll append this conversation to `conversation.md`, preserving the existing transcript.
+
+**User:**
+
+according to conversation.md what should i work on next
+
+**Assistant — progress update:**
+
+I’ll read `conversation.md` and look for the latest unfinished item.
+
+**Assistant:**
+
+Work on the **appointment homepage** next. [conversation.md](/home/carlf/CleanSlate/conversation.md:2125) points to `Home.jsx`, which is still empty.
+
+Move the existing “CleanSlate Appointments” heading and scheduling details from [App.jsx](/home/carlf/CleanSlate/frontend/src/App.jsx) into [Home.jsx](/home/carlf/CleanSlate/frontend/src/pages/Home.jsx), then have `App.jsx` render `<Home />`. Once you’ve confirmed the page still displays in Vite, build the appointment form in [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx).
+
+**User:**
+
+walk me through it
+
+**Assistant:**
+
+Let’s move the appointment page into `Home.jsx`. You’ll practice exporting a component from one file and rendering it in another.
+
+### 1. Create the `Home` component
+
+Open [Home.jsx](/home/carlf/CleanSlate/frontend/src/pages/Home.jsx) and paste:
+
+```jsx
+export default function Home() {
+  return (
+    <main>
+      <h1>CleanSlate Appointments</h1>
+      <p>Schedule a four-hour appointment for your cleaning job.</p>
+      <p>
+        Appointments can start Monday through Friday,
+        from 8 a.m. through 2 p.m. Central Time.
+      </p>
+    </main>
+  );
+}
+```
+
+This is the JSX you already wrote in `App.jsx`. The function is now called `Home`, and `export default` makes it available to import from another file.
+
+### 2. Render `Home` from `App`
+
+Replace the contents of [App.jsx](/home/carlf/CleanSlate/frontend/src/App.jsx) with:
+
+```jsx
+import Home from "./pages/Home.jsx";
+
+export default function App() {
+  return <Home />;
+}
+```
+
+The `./` starts in the same folder as `App.jsx`. From there, the import goes into `pages` to find `Home.jsx`. When React sees `<Home />`, it renders the JSX returned by the `Home` function.
+
+The flow is now `main.jsx` → `<App />` → `<Home />`. `main.jsx` already renders `<App />`, so these are the only two files you need to edit.
+
+### 3. Check it in the browser
+
+If Vite is already running, save both files and check the browser. Otherwise, run this from the project root:
+
+```bash
+cd frontend
+npm run dev
+```
+
+Open the URL Vite prints. You should see the same heading and two paragraphs. To confirm the page is coming from `Home.jsx`, briefly change the heading there and watch it update in the browser.
+
+**User:**
+
+why put the same code in Home.jsx instead of keeping it in App
+
+**Assistant:**
+
+You can keep it in `App.jsx`. For CleanSlate’s current one-page frontend, that’s the simplest choice. The move to `Home.jsx` was for code organization and practice with React imports and exports. The browser would show the same page either way.
+
+`Home.jsx` becomes more useful if you add another page, such as a booking confirmation. Then `App.jsx` can decide which page to display, and `Home.jsx` can hold the appointment page’s content.
+
+If you’d rather keep things simple, leave the heading and scheduling details in `App.jsx` and render `<Form />` below them when you build the form.
+
+**User:**
+
+add this conversation to conversation.md
+
+**Assistant — progress update:**
+
+I’ll append the recent exchange to `conversation.md` in the existing transcript format.
