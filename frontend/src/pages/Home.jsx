@@ -1,3 +1,5 @@
+import Form from "../components/Form.jsx";
+
 export default function Home() {
   return (
     <main>
@@ -7,6 +9,7 @@ export default function Home() {
         Appointments can start Monday through Friday,
         from 8 a.m. through 2 p.m. Central Time.
       </p>
+      <Form/>
     </main>
   );
 }
