@@ -2265,3 +2265,124 @@ add this conversation to conversation.md
 **Assistant — progress update:**
 
 I’ll append the recent exchange to `conversation.md` in the existing transcript format.
+
+---
+
+## Appointment form walkthrough — December 18, 2026
+
+**User:**
+
+based on conversation.md what should I work on next
+
+**Assistant — progress update:**
+
+I’ll read `conversation.md` and identify the next step it points to.
+
+**Assistant:**
+
+Work on the **appointment form** next. The [conversation transcript](/home/carlf/CleanSlate/conversation.md:2191) puts it after the homepage, and I checked that `App.jsx` already renders `Home` and that `Form.jsx` is empty.
+
+1. In [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx), add labeled fields for the date, appointment time, address, job description, email, and phone. Clients will need to provide at least one contact method.
+2. Render `<Form />` below the scheduling details in [Home.jsx](/home/carlf/CleanSlate/frontend/src/pages/Home.jsx) and check that the fields appear in the browser.
+3. Once the form renders, use [api.js](/home/carlf/CleanSlate/frontend/src/api.js) to load available times when the date changes and submit the booking. Show a confirmation when it succeeds.
+
+For your next coding session, start with the date field and practice using React state to track which date the client selects.
+
+**User:**
+
+walk me through it
+
+**Assistant:**
+
+Start in [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx). The goal for this step is to render the booking form and see React track the selected date. That date will later tell the backend which appointment times to look up.
+
+### 1. Build the form in `Form.jsx`
+
+```jsx
+import { useState } from "react";
+
+export default function Form() {
+  const [date, setDate] = useState("");
+
+  return (
+    <form aria-label="Book an appointment">
+      <p>
+        <label htmlFor="appointment-date">Appointment date</label>{" "}
+        <input
+          id="appointment-date"
+          name="date"
+          type="date"
+          value={date}
+          onChange={(event) => setDate(event.target.value)}
+          required
+        />
+      </p>
+
+      {date && <p>Selected date: {date}</p>}
+
+      <p>
+        <label htmlFor="appointment-time">Appointment time (Central)</label>{" "}
+        <select id="appointment-time" name="startsAt" disabled>
+          <option>Available times will appear here</option>
+        </select>
+      </p>
+
+      <p>
+        <label htmlFor="address">Service address</label>{" "}
+        <input id="address" name="address" type="text" required />
+      </p>
+
+      <p>
+        <label htmlFor="job-description">Job description</label>{" "}
+        <textarea id="job-description" name="jobDescription" required />
+      </p>
+
+      <p>Provide at least one contact method.</p>
+
+      <p>
+        <label htmlFor="email">Email</label>{" "}
+        <input id="email" name="email" type="email" />
+      </p>
+
+      <p>
+        <label htmlFor="phone">Phone</label>{" "}
+        <input id="phone" name="phone" type="tel" />
+      </p>
+
+      <button type="submit" disabled>
+        Book appointment
+      </button>
+    </form>
+  );
+}
+```
+
+Focus on `const [date, setDate] = useState("")`. `date` holds the current selection and starts as an empty string. `setDate` updates it. When you choose a date, `onChange` reads the input’s new value from `event.target.value` and passes it to `setDate`. React renders the component again, and `value={date}` keeps the input in sync with that state. This is called a **controlled input**.
+
+The `date && ...` expression shows the selected date only after the user picks one. It gives you a quick way to see state updating. Each label’s `htmlFor` matches the corresponding field’s `id`, so clicking the label focuses the field.
+
+Leave `required` off both contact fields. Adding it to both would require both. When you add submission logic, you’ll check whether at least one is filled in. The time selector and booking button are disabled until you connect the form to the backend.
+
+### 2. Render it from `Home.jsx`
+
+Add this import at the top of [Home.jsx](/home/carlf/CleanSlate/frontend/src/pages/Home.jsx).
+
+```jsx
+import Form from "../components/Form.jsx";
+```
+
+Inside `Home`, add `<Form />` after the scheduling paragraph and before `</main>`. The `../` in the import goes up from `pages` to `src`, then into `components`.
+
+### 3. Check it in the browser
+
+If Vite isn’t already running, run `npm run dev` from `frontend` and open the URL it prints. Pick a date, change it, then clear it. The **Selected date** line should update and then disappear. That confirms `Home` renders the form and the date input updates React state.
+
+The next step is to use that date in `GET /api/availability?date=YYYY-MM-DD` and fill the time selector with the slots returned by your backend.
+
+**User:**
+
+add this conversation to conversation.md
+
+**Assistant — progress update:**
+
+I’ll append the exchange about what to work on next and the form walkthrough to `conversation.md`.
