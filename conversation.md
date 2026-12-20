@@ -2386,3 +2386,158 @@ add this conversation to conversation.md
 **Assistant — progress update:**
 
 I’ll append the exchange about what to work on next and the form walkthrough to `conversation.md`.
+
+---
+
+## Appointment availability walkthrough — December 19, 2026
+
+**User:**
+
+according to conversation.md what should i work on next
+
+**Assistant — progress update:**
+
+I’ll read `conversation.md` and check which next step it points to.
+
+**Assistant:**
+
+**Connect the appointment date picker to the availability API next.** The form already tracks the selected date, and the time dropdown is still a placeholder. [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx:20) · [conversation.md](/home/carlf/CleanSlate/conversation.md:2380)
+
+1. In [api.js](/home/carlf/CleanSlate/frontend/src/api.js), add a `getAvailability(date)` function that calls `GET /api/availability?date=YYYY-MM-DD`.
+2. In `Form.jsx`, call it when the date changes and fill the dropdown with the returned start times in Central Time. Clear the previous selection when the user picks a new date.
+3. In the browser, pick a date, switch to another date, then clear it. Check that the dropdown updates and clears with the date.
+
+Once that works, wire up **Book appointment** and show a confirmation after a successful booking.
+
+**User:**
+
+walk me through it
+
+**Assistant — progress update:**
+
+I’ll check the availability route and how the frontend reaches it so the walkthrough matches your project.
+
+**Assistant:**
+
+Picking a date should load the available appointment times for that day. You’ll make three edits. Your backend already returns a `slots` array. Each slot has a `label` for display in Central Time and a `startsAt` timestamp you’ll use later to book it. [Availability route](/home/carlf/CleanSlate/backend/src/app.js:14) · [Slot format](/home/carlf/CleanSlate/backend/src/services/availability.js:68)
+
+### 1. Fetch the slots in `api.js`
+
+Add this to [api.js](/home/carlf/CleanSlate/frontend/src/api.js).
+
+```js
+export async function getAvailability(date, signal) {
+  const query = new URLSearchParams({ date });
+  const response = await fetch(`/api/availability?${query}`, { signal });
+
+  if (!response.ok) {
+    throw new Error("Could not load available times.");
+  }
+
+  const { slots } = await response.json();
+  return slots;
+}
+```
+
+If you select December 21, the URL becomes `/api/availability?date=2026-12-21`. Vite already forwards `/api` requests to the backend on port 3000. [vite.config.js](/home/carlf/CleanSlate/frontend/vite.config.js:7)
+
+### 2. Load the slots when the date changes
+
+In [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx:1), update the imports, then add the new state and effect before the existing `return`.
+
+```jsx
+import { useEffect, useState } from "react";
+import { getAvailability } from "../api.js";
+
+export default function Form() {
+  const [date, setDate] = useState("");
+  const [slots, setSlots] = useState(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    if (!date) return;
+
+    const controller = new AbortController();
+
+    async function loadSlots() {
+      try {
+        const availableSlots = await getAvailability(date, controller.signal);
+        if (!controller.signal.aborted) {
+          setSlots(availableSlots);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setError(error.message);
+        }
+      }
+    }
+
+    loadSlots();
+    return () => controller.abort();
+  }, [date]);
+
+  // Keep your existing return and form below.
+```
+
+Then replace the date input’s `onChange` with this.
+
+```jsx
+onChange={(event) => {
+  setDate(event.target.value);
+  setSlots(null);
+  setError("");
+}}
+```
+
+The `[date]` tells React to rerun the effect when the selected date changes. `null` means the new results haven’t arrived yet, and `[]` means the server returned zero available times. Aborting the old request keeps a slow response from a previous date from filling the dropdown.
+
+### 3. Show the returned times
+
+Replace the existing time field with this block.
+
+```jsx
+<p>
+  <label htmlFor="appointment-time">Appointment time (Central)</label>{" "}
+  <select
+    key={date}
+    id="appointment-time"
+    name="startsAt"
+    defaultValue=""
+    disabled={!slots?.length}
+  >
+    <option value="" disabled>
+      {date ? "Choose a time" : "Choose a date first"}
+    </option>
+    {slots?.map((slot) => (
+      <option key={slot.startsAt} value={slot.startsAt}>
+        {slot.label}
+      </option>
+    ))}
+  </select>
+</p>
+
+<div role="status">
+  {error && <p>{error}</p>}
+  {date && slots === null && !error && <p>Loading available times…</p>}
+  {slots?.length === 0 && <p>No available times for this date.</p>}
+</div>
+```
+
+`map` creates one option per slot. `key={date}` tells React to recreate the dropdown when the date changes, which resets the selected time. Keep **Book appointment** disabled while you verify this part.
+
+### Try it in the browser
+
+Open two terminals at the project root. Run `cd backend && npm run dev` in one and `cd frontend && npm run dev` in the other. Open the URL Vite prints.
+
+1. Pick a future weekday with availability and select a time.
+2. Switch to another weekday. The previous time should clear and the options should reload.
+3. Pick a Saturday or Sunday. You should see **No available times for this date**.
+4. Clear the date. The dropdown should return to **Choose a date first**.
+
+**User:**
+
+record this conversation in conversation.md
+
+**Assistant — progress update:**
+
+I’ll append the exchange about what to work on next and the availability walkthrough to `conversation.md`.
