@@ -1,10 +1,14 @@
 import { useEffect, useState } from "react";
-import { getAvailability } from "../api";
+import { createAppointment, getAvailability } from "../api";
 
 export default function Form() {
   const [date, setDate] = useState("");
   const [slots, setSlots] = useState(null);
   const [error, setError] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [bookingError, setBookingError] = useState("");
+  const [confirmation, setConfirmation] = useState("");
+  const [availabilityVersion, setAvailabilityVersion] = useState(0);
 
   useEffect(() => {
     if (!date) return;
@@ -26,10 +30,63 @@ export default function Form() {
 
     loadSlots();
     return () => controller.abort();
-  }, [date]);
+  }, [date, availabilityVersion]);
+
+  async function handleSubmit(event) {
+    event.preventDefault();
+    if (isSubmitting) return;
+
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    const startsAt = fields.get("startsAt");
+    const email = fields.get("email").trim();
+    const phone = fields.get("phone").trim();
+
+    setBookingError("");
+    setConfirmation("");
+
+    if (!startsAt) {
+      setBookingError("Please choose an appointment time.");
+      return;
+    }
+
+    if (!email && !phone) {
+      setBookingError("Please provide an email address or phone number.");
+      return;
+    }
+
+    setIsSubmitting(true);
+
+    try {
+      const { message } = await createAppointment({
+        date,
+        startsAt: Number(startsAt),
+        address: fields.get("address").trim(),
+        jobDescription: fields.get("jobDescription").trim(),
+        email,
+        phone,
+      });
+
+      form.reset();
+      setDate("");
+      setSlots(null);
+      setError("");
+      setConfirmation(message);
+    } catch (error) {
+      setBookingError(error.message);
+
+      if (error.status === 409) {
+        setSlots(null);
+        setError("");
+        setAvailabilityVersion((version) => version + 1);
+      }
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
 
   return (
-    <form aria-label="Book an appointment">
+    <form aria-label="Book an appointment" onSubmit={handleSubmit}>
       <p>
         <label htmlFor="appointment-date">Appointment date</label>{" "}
         <input
@@ -41,7 +98,9 @@ export default function Form() {
             setDate(event.target.value);
             setSlots(null);
             setError("");
+            setBookingError("");
           }}
+          disabled={isSubmitting}
           required
         />
       </p>
@@ -51,11 +110,12 @@ export default function Form() {
       <p>
         <label htmlFor="appointment-time">Appointment time (Central)</label>{" "}
         <select
-          key={date}
+          key={`${date}-${availabilityVersion}`}
           id="appointment-time"
           name="startsAt"
           defaultValue=""
-          disabled={!slots?.length}
+          disabled={!slots?.length || isSubmitting}
+          required
         >
           <option value="" disabled>
             {date ? "Choose a time" : "Choose a date first"}
@@ -96,9 +156,14 @@ export default function Form() {
         <input id="phone" name="phone" type="tel" />
       </p>
 
-      <button type="submit" disabled>
-        Book appointment
+      <button type="submit" disabled={isSubmitting || !slots?.length}>
+        {isSubmitting ? "Booking…" : "Book appointment"}
       </button>
+
+      <div role="status">
+        {bookingError && <p>{bookingError}</p>}
+        {confirmation && <p>{confirmation}</p>}
+      </div>
     </form>
   );
 }

@@ -2541,3 +2541,195 @@ record this conversation in conversation.md
 **Assistant — progress update:**
 
 I’ll append the exchange about what to work on next and the availability walkthrough to `conversation.md`.
+
+---
+
+## Appointment booking walkthrough — December 24, 2026
+
+**User:**
+
+according to conversation.md what should i work on next
+
+**Assistant — progress update:**
+
+I’ll read `conversation.md` and check what it leaves open.
+
+**Assistant:**
+
+**Wire up the Book appointment button next.** `conversation.md` puts booking right after the availability dropdown. The dropdown is already wired in the code, the submit button is still disabled, and the backend already has a booking endpoint. [conversation.md](/home/carlf/CleanSlate/conversation.md:2410) · [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx:99) · [Booking endpoint](/home/carlf/CleanSlate/backend/src/app.js:36)
+
+1. Add `createAppointment()` in `api.js` to send `POST /api/appointments`.
+2. Add an `onSubmit` handler in `Form.jsx`. Require a time and at least one contact method, convert the selected `startsAt` to a number, and disable the button while the request is pending.
+3. Show a confirmation on success. If the slot was taken, refresh the available times and prompt the user to pick another.
+
+If you haven’t tried the dropdown in the browser yet, first check that changing the date clears the old selection and loads the new times. [Browser checklist](/home/carlf/CleanSlate/conversation.md:2528)
+
+**User:**
+
+walk me through it
+
+**Assistant:**
+
+You’ll connect **Book appointment** to the backend in three steps. The form already has all the fields the server needs. One detail matters here: the time dropdown gives you a string, but the server expects `startsAt` as a number in milliseconds. [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx) · [Booking validation](/home/carlf/CleanSlate/backend/src/services/appointments.js:31)
+
+### 1. Add the booking request
+
+Add this below `getAvailability` in [api.js](/home/carlf/CleanSlate/frontend/src/api.js).
+
+```js
+export async function createAppointment(booking) {
+  const response = await fetch("/api/appointments", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(booking),
+  });
+
+  const result = await response.json();
+
+  if (!response.ok) {
+    const error = new Error(result.message || "Could not book the appointment.");
+    error.status = response.status;
+    throw error;
+  }
+
+  return result;
+}
+```
+
+The backend returns a confirmation message on success and a `409` if someone already took the selected time. Keeping the status lets the form handle that case by refreshing the dropdown. [Booking endpoint](/home/carlf/CleanSlate/backend/src/app.js:36)
+
+### 2. Read and submit the form
+
+In `Form.jsx`, add `createAppointment` to your existing import.
+
+```jsx
+import { createAppointment, getAvailability } from "../api";
+```
+
+Add these state variables immediately below your existing `error` state.
+
+```jsx
+const [isSubmitting, setIsSubmitting] = useState(false);
+const [bookingError, setBookingError] = useState("");
+const [confirmation, setConfirmation] = useState("");
+const [availabilityVersion, setAvailabilityVersion] = useState(0);
+```
+
+Change the availability effect’s dependency array from `[date]` to `[date, availabilityVersion]`. This gives you a way to reload the same date after a conflict.
+
+Then add this handler between the effect and the component’s `return`.
+
+```jsx
+async function handleSubmit(event) {
+  event.preventDefault();
+  if (isSubmitting) return;
+
+  const form = event.currentTarget;
+  const fields = new FormData(form);
+  const startsAt = fields.get("startsAt");
+  const email = fields.get("email").trim();
+  const phone = fields.get("phone").trim();
+
+  setBookingError("");
+  setConfirmation("");
+
+  if (!startsAt) {
+    setBookingError("Please choose an appointment time.");
+    return;
+  }
+
+  if (!email && !phone) {
+    setBookingError("Please provide an email address or phone number.");
+    return;
+  }
+
+  setIsSubmitting(true);
+
+  try {
+    const { message } = await createAppointment({
+      date,
+      startsAt: Number(startsAt),
+      address: fields.get("address").trim(),
+      jobDescription: fields.get("jobDescription").trim(),
+      email,
+      phone,
+    });
+
+    form.reset();
+    setDate("");
+    setSlots(null);
+    setError("");
+    setConfirmation(message);
+  } catch (error) {
+    setBookingError(error.message);
+
+    if (error.status === 409) {
+      setSlots(null);
+      setError("");
+      setAvailabilityVersion((version) => version + 1);
+    }
+  } finally {
+    setIsSubmitting(false);
+  }
+}
+```
+
+`FormData` reads each field by its `name`. If the server returns a conflict, the handler reloads the times for the current date and keeps the address, job description, and contact details in the form.
+
+### 3. Connect the handler and show the result
+
+Update the opening form tag.
+
+```jsx
+<form aria-label="Book an appointment" onSubmit={handleSubmit}>
+```
+
+Add `disabled={isSubmitting}` to the date input and `setBookingError("");` inside its existing `onChange`. Then make these three changes to the time selector’s props.
+
+```jsx
+key={`${date}-${availabilityVersion}`}
+disabled={isSubmitting || !slots?.length}
+required
+```
+
+Changing the selector’s `key` clears the selected time when the date changes or the server reports a conflict.
+
+Replace the existing submit button with this block.
+
+```jsx
+<button type="submit" disabled={isSubmitting || !slots?.length}>
+  {isSubmitting ? "Booking…" : "Book appointment"}
+</button>
+
+<div role="status">
+  {bookingError && <p>{bookingError}</p>}
+  {confirmation && <p>{confirmation}</p>}
+</div>
+```
+
+### Try it in the browser
+
+1. Pick a future weekday and an available time. Enter an address and job description, leave both contact fields blank, and submit. You should see the contact error.
+2. Add an email or phone number and submit again. You should see **Appointment booked successfully**, and the form should clear.
+3. Pick the same date again. The booked time should be gone.
+4. To test a conflict, select the same available time in two tabs before submitting either one. Book it in the first tab, then submit the second. The second tab should show the unavailable-time message, refresh its dropdown, and keep the other fields filled in.
+
+**User:**
+
+fix the indentation on Form.jsx and nothing else
+
+**Assistant — progress update:**
+
+I’ll check `Form.jsx` and change only its indentation.
+
+**Assistant:**
+
+Fixed the indentation in [Form.jsx](/home/carlf/CleanSlate/frontend/src/components/Form.jsx:35).
+
+**User:**
+
+add this conversation to conversation.md
+
+**Assistant — progress update:**
+
+I’ll append the booking walkthrough and indentation fix to `conversation.md`.
